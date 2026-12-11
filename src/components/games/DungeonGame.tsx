@@ -1,9 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, KeyRound, RotateCcw, Shield, Sword } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  KeyRound,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  Shield,
+  Sword,
+} from 'lucide-react';
 import { pickSingleQuestion } from '../../data/lcpeQuestions';
 import { useHubStore } from '../../store/useHubStore';
 import { sfx } from '../../utils/sound';
 import { GameChallengePrompt, InGameQuestionModal } from './InGameQuestionModal';
+import { useGameFullscreen } from './useGameFullscreen';
 
 interface DungeonGameProps {
   onExit: () => void;
@@ -83,6 +95,7 @@ export const DungeonGame: React.FC<DungeonGameProps> = ({ onExit }) => {
   const { state, recordArcadePoints } = useHubStore();
   const hasBlade = state.upgrades.dungeonBlade;
 
+  const { containerRef, isFullscreen, toggleFullscreen } = useGameFullscreen();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [phase, setPhase] = useState<'PLAYING' | 'VICTORY' | 'GAME_OVER'>('PLAYING');
   const [hud, setHud] = useState({
@@ -438,13 +451,20 @@ export const DungeonGame: React.FC<DungeonGameProps> = ({ onExit }) => {
   const flName = simRef.current.floors[hud.floor - 1]?.name;
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950 text-slate-100 p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+    <div
+      ref={containerRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-40 bg-slate-950 text-slate-100 p-3 sm:p-5 flex flex-col justify-between gap-3 overflow-y-auto'
+          : 'max-w-4xl mx-auto rounded-xl border border-slate-800 bg-slate-950 text-slate-100 p-3 sm:p-4 space-y-3'
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
         <div>
-          <h2 className="font-display text-lg font-bold text-white">Strand Labyrinth</h2>
-          <p className="text-xs text-violet-300">{flName}</p>
+          <h2 className="font-display text-base sm:text-lg font-bold text-white">Strand Labyrinth</h2>
+          <p className="text-[11px] text-violet-300">{flName}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums">
           <span>HP <strong className="text-rose-400">{hud.hp}/{hud.maxHp}</strong></span>
           <span className="inline-flex items-center gap-1">
             <KeyRound className="h-3.5 w-3.5 text-amber-400" />
@@ -454,26 +474,37 @@ export const DungeonGame: React.FC<DungeonGameProps> = ({ onExit }) => {
             <Sword className="h-3.5 w-3.5 text-sky-400" />
             ATK <strong className="text-sky-300">{hud.atk}</strong>
           </span>
-          <span>Boss HP <strong className="text-violet-400">{hud.bossHp}</strong></span>
-          <span>Arcade Pts <strong className="text-emerald-400">{hud.score}</strong></span>
+          <span>Boss <strong className="text-violet-400">{hud.bossHp}</strong></span>
+          <span>Pts <strong className="text-emerald-400">{hud.score}</strong></span>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+          >
+            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            <span className="hidden sm:inline">{isFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
+          </button>
           <button
             type="button"
             onClick={onExit}
-            className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+            className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
           >
-            Exit to Arcade
+            Exit
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-start">
-        <div className="lg:col-span-9 relative overflow-hidden rounded-lg border border-slate-800">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 items-center">
+        <div className="lg:col-span-9 relative overflow-hidden rounded-lg border border-slate-800 bg-slate-950 flex items-center justify-center">
           <canvas
             ref={canvasRef}
             width={COLS * TILE}
             height={ROWS * TILE}
             onClick={handleCanvasClick}
-            className="w-full h-auto block cursor-pointer select-none"
+            className={`aspect-[13/9] w-auto max-w-full mx-auto block cursor-pointer select-none touch-none ${
+              isFullscreen ? 'max-h-[calc(100vh-150px)]' : 'max-h-[56vh]'
+            }`}
           />
 
           {(phase === 'GAME_OVER' || phase === 'VICTORY') && (
@@ -519,7 +550,7 @@ export const DungeonGame: React.FC<DungeonGameProps> = ({ onExit }) => {
             <button
               type="button"
               onClick={() => tryMove(0, -1)}
-              className="flex h-11 items-center justify-center rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 cursor-pointer"
+              className="flex h-11 items-center justify-center rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 cursor-pointer touch-manipulation"
               aria-label="Move Up"
             >
               <ArrowUp className="h-4 w-4" />
@@ -528,7 +559,7 @@ export const DungeonGame: React.FC<DungeonGameProps> = ({ onExit }) => {
             <button
               type="button"
               onClick={() => tryMove(-1, 0)}
-              className="flex h-11 items-center justify-center rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 cursor-pointer"
+              className="flex h-11 items-center justify-center rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 cursor-pointer touch-manipulation"
               aria-label="Move Left"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -536,7 +567,7 @@ export const DungeonGame: React.FC<DungeonGameProps> = ({ onExit }) => {
             <button
               type="button"
               onClick={() => tryMove(0, 1)}
-              className="flex h-11 items-center justify-center rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 cursor-pointer"
+              className="flex h-11 items-center justify-center rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 cursor-pointer touch-manipulation"
               aria-label="Move Down"
             >
               <ArrowDown className="h-4 w-4" />
@@ -544,7 +575,7 @@ export const DungeonGame: React.FC<DungeonGameProps> = ({ onExit }) => {
             <button
               type="button"
               onClick={() => tryMove(1, 0)}
-              className="flex h-11 items-center justify-center rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 cursor-pointer"
+              className="flex h-11 items-center justify-center rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 cursor-pointer touch-manipulation"
               aria-label="Move Right"
             >
               <ArrowRight className="h-4 w-4" />

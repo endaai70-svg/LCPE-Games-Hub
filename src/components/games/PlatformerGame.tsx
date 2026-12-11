@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUp, RotateCcw } from 'lucide-react';
+import { ArrowUp, Maximize2, Minimize2, RotateCcw } from 'lucide-react';
 import { pickSingleQuestion } from '../../data/lcpeQuestions';
 import { useHubStore } from '../../store/useHubStore';
 import { sfx } from '../../utils/sound';
 import { GameChallengePrompt, InGameQuestionModal } from './InGameQuestionModal';
+import { useGameFullscreen } from './useGameFullscreen';
 
 interface PlatformerGameProps {
   onExit: () => void;
@@ -149,16 +150,18 @@ export const PlatformerGame: React.FC<PlatformerGameProps> = ({ onExit }) => {
   const { state, recordArcadePoints } = useHubStore();
   const hasDoubleJump = state.upgrades.doubleJump;
 
+  const { containerRef, isFullscreen, toggleFullscreen } = useGameFullscreen();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [stageIdx, setStageIdx] = useState(0);
   const [phase, setPhase] = useState<'PLAYING' | 'VICTORY' | 'GAME_OVER'>('PLAYING');
+  const [steerVal, setSteerVal] = useState(0);
   const [hud, setHud] = useState({ hearts: 3, score: 0, tokens: 0, doubleJumpUnlocked: hasDoubleJump });
   const [activeChallenge, setActiveChallenge] = useState<{
     gateId: string;
     prompt: GameChallengePrompt;
   } | null>(null);
 
-  const keysRef = useRef({ left: false, right: false, jumpQueued: false });
+  const keysRef = useRef({ left: false, right: false, jumpQueued: false, steer: 0 });
   const simRef = useRef({
     stages: createStages(),
     stageIdx: 0,
@@ -300,9 +303,10 @@ export const PlatformerGame: React.FC<PlatformerGameProps> = ({ onExit }) => {
         frame++;
         if (s.invulnTimer > 0) s.invulnTimer--;
 
-        // Horizontal movement
+        // Horizontal movement (keyboard or spring steering slider)
         if (keysRef.current.left) s.vx = -4.2;
         else if (keysRef.current.right) s.vx = 4.2;
+        else if (Math.abs(keysRef.current.steer) > 12) s.vx = (keysRef.current.steer / 100) * 4.4;
         else s.vx *= 0.72;
 
         // Jump
@@ -528,35 +532,57 @@ export const PlatformerGame: React.FC<PlatformerGameProps> = ({ onExit }) => {
   const currentStage = simRef.current.stages[stageIdx];
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950 text-slate-100 p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+    <div
+      ref={containerRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-40 bg-slate-950 text-slate-100 p-3 sm:p-5 flex flex-col justify-between gap-3 overflow-y-auto'
+          : 'max-w-4xl mx-auto rounded-xl border border-slate-800 bg-slate-950 text-slate-100 p-3 sm:p-4 space-y-3'
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
         <div>
-          <h2 className="font-display text-lg font-bold text-white">Peak Platformer</h2>
-          <p className="text-xs text-sky-300">{currentStage?.name}</p>
+          <h2 className="font-display text-base sm:text-lg font-bold text-white">Peak Platformer</h2>
+          <p className="text-[11px] text-sky-300">{currentStage?.name}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums">
           <span>Hearts <strong className="text-rose-400">{hud.hearts}</strong></span>
-          <span>Medallions <strong className="text-amber-400">{hud.tokens}</strong></span>
+          <span>Medals <strong className="text-amber-400">{hud.tokens}</strong></span>
           <span>
-            Mobility{' '}
             <strong className="text-sky-300">
-              {hud.doubleJumpUnlocked ? 'Double Jump' : 'Single Jump'}
+              {hud.doubleJumpUnlocked ? '2x Jump' : '1x Jump'}
             </strong>
           </span>
-          <span>Arcade Pts <strong className="text-emerald-400">{hud.score}</strong></span>
+          <span>Pts <strong className="text-emerald-400">{hud.score}</strong></span>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+          >
+            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            <span className="hidden sm:inline">{isFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
+          </button>
           <button
             type="button"
             onClick={onExit}
-            className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+            className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
           >
-            Exit to Arcade
+            Exit
           </button>
         </div>
       </div>
 
-      <div className="relative overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
-        <canvas ref={canvasRef} width={W} height={H} className="w-full h-auto block select-none" />
+      <div className="relative overflow-hidden rounded-lg border border-slate-800 bg-slate-950 flex items-center justify-center">
+        <canvas
+          ref={canvasRef}
+          width={W}
+          height={H}
+          className={`aspect-[760/400] w-auto max-w-full mx-auto block select-none touch-none ${
+            isFullscreen ? 'max-h-[calc(100vh-175px)]' : 'max-h-[54vh]'
+          }`}
+        />
 
         {(phase === 'GAME_OVER' || phase === 'VICTORY') && (
           <div className="absolute inset-0 flex items-center justify-center bg-slate-950/85 p-6">
@@ -596,40 +622,52 @@ export const PlatformerGame: React.FC<PlatformerGameProps> = ({ onExit }) => {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onPointerDown={() => (keysRef.current.left = true)}
-            onPointerUp={() => (keysRef.current.left = false)}
-            onPointerLeave={() => (keysRef.current.left = false)}
-            className="flex h-11 w-14 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 cursor-pointer"
-            aria-label="Run Left"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <button
-            type="button"
-            onPointerDown={() => (keysRef.current.right = true)}
-            onPointerUp={() => (keysRef.current.right = false)}
-            onPointerLeave={() => (keysRef.current.right = false)}
-            className="flex h-11 w-14 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 cursor-pointer"
-            aria-label="Run Right"
-          >
-            <ArrowRight className="h-5 w-5" />
-          </button>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 items-center gap-3">
+          <div className="flex-1 min-w-[170px] max-w-xs space-y-1">
+            <div className="flex justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <span>← Run Left</span>
+              <span>Stop</span>
+              <span>Run Right →</span>
+            </div>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              value={steerVal}
+              aria-label="Run left or right slider"
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setSteerVal(v);
+                keysRef.current.steer = v;
+              }}
+              onPointerUp={() => {
+                setSteerVal(0);
+                keysRef.current.steer = 0;
+              }}
+              onTouchEnd={() => {
+                setSteerVal(0);
+                keysRef.current.steer = 0;
+              }}
+              onMouseUp={() => {
+                setSteerVal(0);
+                keysRef.current.steer = 0;
+              }}
+              className="arcade-slider w-full"
+            />
+          </div>
           <button
             type="button"
             onPointerDown={() => (keysRef.current.jumpQueued = true)}
-            className="inline-flex h-11 items-center gap-2 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white hover:bg-sky-500 cursor-pointer"
+            className="inline-flex h-11 items-center gap-2 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white hover:bg-sky-500 cursor-pointer touch-manipulation shrink-0"
           >
             <ArrowUp className="h-4 w-4" />
             Jump
           </button>
         </div>
 
-        <p className="text-xs text-slate-400">
-          Run into red <strong className="text-rose-300">LCPE Gates</strong> to answer questions, lower drawbridges &amp; earn Double Jump!
+        <p className="text-[11px] text-slate-400">
+          Slide to run · Touch red <strong className="text-rose-300">LCPE Gates</strong> to lower drawbridges &amp; earn Double Jump
         </p>
       </div>
 

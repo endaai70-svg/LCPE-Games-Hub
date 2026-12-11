@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Crosshair, RotateCcw, Shield, Zap } from 'lucide-react';
+import { Crosshair, Maximize2, Minimize2, RotateCcw, Shield, Zap } from 'lucide-react';
 import { pickSingleQuestion } from '../../data/lcpeQuestions';
 import { useHubStore } from '../../store/useHubStore';
 import { sfx } from '../../utils/sound';
 import { GameChallengePrompt, InGameQuestionModal } from './InGameQuestionModal';
+import { useGameFullscreen } from './useGameFullscreen';
 
 interface SpaceInvadersGameProps {
   onExit: () => void;
@@ -44,8 +45,10 @@ export const SpaceInvadersGame: React.FC<SpaceInvadersGameProps> = ({ onExit }) 
   const { state, recordArcadePoints } = useHubStore();
   const hasShieldUpgrade = state.upgrades.shipShield;
 
+  const { containerRef, isFullscreen, toggleFullscreen } = useGameFullscreen();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [phase, setPhase] = useState<'PLAYING' | 'GAME_OVER'>('PLAYING');
+  const [sliderX, setSliderX] = useState(W / 2);
   const [hud, setHud] = useState({
     wave: 1,
     lives: 3,
@@ -421,6 +424,7 @@ export const SpaceInvadersGame: React.FC<SpaceInvadersGameProps> = ({ onExit }) 
         g.particles = g.particles.filter((p) => p.life > 0);
 
         if (frame % 6 === 0) {
+          setSliderX(Math.round(g.playerX));
           setHud({
             wave: g.wave,
             lives: g.lives,
@@ -522,39 +526,57 @@ export const SpaceInvadersGame: React.FC<SpaceInvadersGameProps> = ({ onExit }) 
   }, [phase, hasShieldUpgrade]);
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950 text-slate-100 p-4 sm:p-5 space-y-4">
+    <div
+      ref={containerRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-40 bg-slate-950 text-slate-100 p-3 sm:p-5 flex flex-col justify-between gap-3 overflow-y-auto'
+          : 'max-w-4xl mx-auto rounded-xl border border-slate-800 bg-slate-950 text-slate-100 p-3 sm:p-4 space-y-3'
+      }
+    >
       {/* HUD */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
         <div>
-          <h2 className="font-display text-lg font-bold text-white">Orbital Defenders</h2>
-          <p className="text-xs text-slate-400">
-            Move: ← → or A/D · Fire: Space · Overdrive (at 100%): Q
+          <h2 className="font-display text-base sm:text-lg font-bold text-white">Orbital Defenders</h2>
+          <p className="text-[11px] text-slate-400">
+            Slide or ← → / A D to steer · Space/Fire to shoot · Q at 100% for Overdrive
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums">
           <span>Wave <strong className="text-white">{hud.wave}</strong></span>
           <span>Lives <strong className="text-rose-400">{hud.lives}</strong></span>
           <span>Shields <strong className="text-sky-400">{hud.shields}</strong></span>
           <span>Overdrive <strong className="text-amber-400">{hud.overdrive}%</strong></span>
-          <span>Arcade Pts <strong className="text-emerald-400">{hud.score}</strong></span>
+          <span>Pts <strong className="text-emerald-400">{hud.score}</strong></span>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+          >
+            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            <span className="hidden sm:inline">{isFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
+          </button>
           <button
             type="button"
             onClick={onExit}
-            className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+            className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
           >
-            Exit to Arcade
+            Exit
           </button>
         </div>
       </div>
 
       {/* Canvas Stage */}
-      <div className="relative overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
+      <div className="relative overflow-hidden rounded-lg border border-slate-800 bg-slate-950 flex items-center justify-center">
         <canvas
           ref={canvasRef}
           width={W}
           height={H}
-          className="w-full h-auto block select-none"
+          className={`aspect-[760/440] w-auto max-w-full mx-auto block select-none touch-none ${
+            isFullscreen ? 'max-h-[calc(100vh-175px)]' : 'max-h-[54vh]'
+          }`}
         />
 
         {phase === 'GAME_OVER' && (
@@ -591,60 +613,64 @@ export const SpaceInvadersGame: React.FC<SpaceInvadersGameProps> = ({ onExit }) 
         )}
       </div>
 
-      {/* On-Screen Arcade Controls + LCPE Overdrive Trigger */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onPointerDown={() => (keysRef.current.left = true)}
-            onPointerUp={() => (keysRef.current.left = false)}
-            onPointerLeave={() => (keysRef.current.left = false)}
-            className="flex h-11 w-14 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 active:bg-slate-700 cursor-pointer"
-            aria-label="Move Left"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <button
-            type="button"
-            onPointerDown={() => (keysRef.current.right = true)}
-            onPointerUp={() => (keysRef.current.right = false)}
-            onPointerLeave={() => (keysRef.current.right = false)}
-            className="flex h-11 w-14 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 active:bg-slate-700 cursor-pointer"
-            aria-label="Move Right"
-          >
-            <ArrowRight className="h-5 w-5" />
-          </button>
+      {/* On-Screen Slider + Arcade Controls + LCPE Overdrive Trigger */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 items-center gap-3">
+          <div className="flex-1 min-w-[160px] max-w-xs space-y-1">
+            <div className="flex justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <span>← Left</span>
+              <span>Steer Ship</span>
+              <span>Right →</span>
+            </div>
+            <input
+              type="range"
+              min={28}
+              max={W - 28}
+              value={sliderX}
+              aria-label="Steer ship position"
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                setSliderX(val);
+                if (!gameRef.current.paused && phase === 'PLAYING') {
+                  gameRef.current.playerX = val;
+                }
+              }}
+              className="arcade-slider w-full"
+            />
+          </div>
+
           <button
             type="button"
             onPointerDown={() => (keysRef.current.fire = true)}
             onPointerUp={() => (keysRef.current.fire = false)}
             onPointerLeave={() => (keysRef.current.fire = false)}
-            className="inline-flex h-11 items-center gap-2 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white hover:bg-sky-500 active:bg-sky-700 cursor-pointer"
+            onPointerCancel={() => (keysRef.current.fire = false)}
+            className="inline-flex h-11 items-center gap-2 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white hover:bg-sky-500 active:bg-sky-700 cursor-pointer touch-manipulation shrink-0"
           >
             <Crosshair className="h-4 w-4" />
             Fire
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={hud.overdrive < 100 || phase !== 'PLAYING'}
             onClick={() => triggerChallenge('overdrive')}
-            className={`inline-flex h-11 items-center gap-2 rounded-lg px-4 text-xs font-bold transition-colors cursor-pointer disabled:cursor-not-allowed ${
+            className={`inline-flex h-10 items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition-colors cursor-pointer touch-manipulation disabled:cursor-not-allowed ${
               hud.overdrive >= 100
                 ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
                 : 'border border-slate-800 bg-slate-900 text-slate-500'
             }`}
           >
             <Zap className="h-4 w-4" />
-            Overdrive Strike ({hud.overdrive}%)
+            Overdrive ({hud.overdrive}%)
           </button>
           <button
             type="button"
             disabled={phase !== 'PLAYING'}
             onClick={() => triggerChallenge('breach')}
-            className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-semibold text-sky-300 hover:bg-slate-800 cursor-pointer"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-semibold text-sky-300 hover:bg-slate-800 cursor-pointer touch-manipulation"
           >
             <Shield className="h-4 w-4" />
             Recharge Shield

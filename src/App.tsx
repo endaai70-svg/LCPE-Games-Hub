@@ -132,7 +132,11 @@ const AppShell: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 py-6 sm:py-8">
+      <main
+        className={`mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 ${
+          activeTab === 'arcade' ? 'py-3 sm:py-4' : 'py-6 sm:py-8'
+        }`}
+      >
         {activeTab === 'overview' && <OverviewDashboard onNavigate={handleNavigate} />}
         {activeTab === 'revise' && (
           <RevisionHub

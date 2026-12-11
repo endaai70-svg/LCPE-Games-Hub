@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Flame, RotateCcw, Zap } from 'lucide-react';
+import { Flame, Maximize2, Minimize2, RotateCcw, Zap } from 'lucide-react';
 import { pickSingleQuestion } from '../../data/lcpeQuestions';
 import { useHubStore } from '../../store/useHubStore';
 import { sfx } from '../../utils/sound';
 import { GameChallengePrompt, InGameQuestionModal } from './InGameQuestionModal';
+import { useGameFullscreen } from './useGameFullscreen';
 
 interface SprintChallengeGameProps {
   onExit: () => void;
@@ -25,8 +26,10 @@ export const SprintChallengeGame: React.FC<SprintChallengeGameProps> = ({ onExit
   const hasTank = state.upgrades.atpTank;
   const maxStam = hasTank ? 120 : 100;
 
+  const { containerRef, isFullscreen, toggleFullscreen } = useGameFullscreen();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [phase, setPhase] = useState<'PLAYING' | 'GAME_OVER'>('PLAYING');
+  const [activeLane, setActiveLane] = useState<0 | 1 | 2>(1);
   const [hud, setHud] = useState({
     distance: 0,
     stamina: maxStam,
@@ -119,6 +122,13 @@ export const SprintChallengeGame: React.FC<SprintChallengeGameProps> = ({ onExit
     if (simRef.current.paused || phase !== 'PLAYING') return;
     const next = Math.max(0, Math.min(2, simRef.current.lane + delta)) as 0 | 1 | 2;
     simRef.current.lane = next;
+    setActiveLane(next);
+  };
+
+  const setLaneDirect = (lane: 0 | 1 | 2) => {
+    if (simRef.current.paused || phase !== 'PLAYING') return;
+    simRef.current.lane = lane;
+    setActiveLane(lane);
   };
 
   const doHurdle = () => {
@@ -349,37 +359,70 @@ export const SprintChallengeGame: React.FC<SprintChallengeGameProps> = ({ onExit
     return () => cancelAnimationFrame(rafId);
   }, [phase, hasTank, maxStam]);
 
+  const handleCanvasLaneTap = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const yRatio = (e.clientY - rect.top) / rect.height;
+    const yCanvas = yRatio * H;
+    if (yCanvas < 152) setLaneDirect(0);
+    else if (yCanvas < 238) setLaneDirect(1);
+    else setLaneDirect(2);
+  };
+
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950 text-slate-100 p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+    <div
+      ref={containerRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-40 bg-slate-950 text-slate-100 p-3 sm:p-5 flex flex-col justify-between gap-3 overflow-y-auto'
+          : 'max-w-4xl mx-auto rounded-xl border border-slate-800 bg-slate-950 text-slate-100 p-3 sm:p-4 space-y-3'
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
         <div>
-          <h2 className="font-display text-lg font-bold text-white">Kinetic Sprint</h2>
-          <p className="text-xs text-amber-300">
-            Lanes: ↑ ↓ or W/S · Hurdle Jump: Space · Energy System: {hud.zone}
+          <h2 className="font-display text-base sm:text-lg font-bold text-white">Kinetic Sprint</h2>
+          <p className="text-[11px] text-amber-300">
+            Slide/Tap Lanes or ↑ ↓ / W S · Hurdle: Space · {hud.zone}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums">
           <span>Dist <strong className="text-white">{hud.distance}m</strong></span>
           <span>
-            Stamina{' '}
+            Stam{' '}
             <strong className={hud.stamina < 30 ? 'text-rose-400' : 'text-sky-400'}>
               {hud.stamina}/{maxStam}
             </strong>
           </span>
-          <span>Arcade Pts <strong className="text-emerald-400">{hud.score}</strong></span>
+          <span>Pts <strong className="text-emerald-400">{hud.score}</strong></span>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+          >
+            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            <span className="hidden sm:inline">{isFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
+          </button>
           <button
             type="button"
             onClick={onExit}
-            className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+            className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-sans text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
           >
-            Exit to Arcade
+            Exit
           </button>
         </div>
       </div>
 
-      <div className="relative overflow-hidden rounded-lg border border-slate-800">
-        <canvas ref={canvasRef} width={W} height={H} className="w-full h-auto block select-none" />
+      <div className="relative overflow-hidden rounded-lg border border-slate-800 bg-slate-950 flex items-center justify-center">
+        <canvas
+          ref={canvasRef}
+          width={W}
+          height={H}
+          onClick={handleCanvasLaneTap}
+          className={`aspect-[760/360] w-auto max-w-full mx-auto block select-none touch-none cursor-pointer ${
+            isFullscreen ? 'max-h-[calc(100vh-175px)]' : 'max-h-[54vh]'
+          }`}
+        />
 
         {phase === 'GAME_OVER' && (
           <div className="absolute inset-0 flex items-center justify-center bg-slate-950/85 p-6">
@@ -412,28 +455,29 @@ export const SprintChallengeGame: React.FC<SprintChallengeGameProps> = ({ onExit
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => shiftLane(-1)}
-            className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3.5 text-xs font-semibold hover:bg-slate-800 cursor-pointer"
-          >
-            <ArrowUp className="h-4 w-4" />
-            Lane Up
-          </button>
-          <button
-            type="button"
-            onClick={() => shiftLane(1)}
-            className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3.5 text-xs font-semibold hover:bg-slate-800 cursor-pointer"
-          >
-            <ArrowDown className="h-4 w-4" />
-            Lane Down
-          </button>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 items-center gap-3">
+          <div className="flex-1 min-w-[160px] max-w-xs space-y-1">
+            <div className="flex justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <span>Lane 1 (Top)</span>
+              <span>Lane 2</span>
+              <span>Lane 3</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={2}
+              step={1}
+              value={activeLane}
+              aria-label="Select running lane"
+              onChange={(e) => setLaneDirect(Number(e.target.value) as 0 | 1 | 2)}
+              className="arcade-slider w-full"
+            />
+          </div>
           <button
             type="button"
             onClick={doHurdle}
-            className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white hover:bg-sky-500 cursor-pointer"
+            className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white hover:bg-sky-500 cursor-pointer touch-manipulation shrink-0"
           >
             <Flame className="h-4 w-4" />
             Jump Hurdle
@@ -444,7 +488,7 @@ export const SprintChallengeGame: React.FC<SprintChallengeGameProps> = ({ onExit
           type="button"
           disabled={phase !== 'PLAYING'}
           onClick={triggerSurgeChallenge}
-          className="inline-flex h-11 items-center gap-2 rounded-lg bg-amber-500 px-4 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer touch-manipulation"
         >
           <Zap className="h-4 w-4" />
           ATP-PC Surge Quiz (+Stamina)
